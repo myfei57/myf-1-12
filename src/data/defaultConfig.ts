@@ -1,4 +1,5 @@
-import type { GameConfig, Mission, PartType } from '../types';
+import type { GameConfig, Mission, PartType, CommandTemplate, PersonalityType, MemoryTendency } from '../types';
+import { generateId } from '../utils/helpers';
 
 export const DEFAULT_CONFIG: GameConfig = {
   rarities: {
@@ -121,6 +122,153 @@ export const DEFAULT_CONFIG: GameConfig = {
     rare: 0.6,
     epic: 0.7,
     legendary: 0.8,
+  },
+  commandStyles: {
+    brief: {
+      name: '简短命令',
+      description: '直接、简洁的指令，不含冗余信息',
+      color: '#3B82F6',
+      icon: 'Zap',
+    },
+    polite: {
+      name: '礼貌命令',
+      description: '友好、尊重的指令风格，使用礼貌用语',
+      color: '#10B981',
+      icon: 'Heart',
+    },
+    tactical: {
+      name: '战术命令',
+      description: '详细、精确的战术级指令，包含步骤说明',
+      color: '#EF4444',
+      icon: 'Target',
+    },
+    soothing: {
+      name: '安抚命令',
+      description: '温和、鼓励的指令风格，缓解执行压力',
+      color: '#8B5CF6',
+      icon: 'Sparkles',
+    },
+  },
+  personalities: {
+    disciplined: {
+      name: '纪律型',
+      description: '严格遵守指令，偏好清晰明确的命令',
+      preferredStyles: ['brief', 'tactical'],
+      dislikedStyles: ['soothing'],
+      efficiencyMultiplier: 1.1,
+      fatigueMultiplier: 1.0,
+    },
+    friendly: {
+      name: '友善型',
+      description: '积极响应友好互动，偏好礼貌沟通',
+      preferredStyles: ['polite', 'soothing'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 1.0,
+      fatigueMultiplier: 0.9,
+    },
+    aggressive: {
+      name: '激进型',
+      description: '追求效率和结果，偏好直接有力的命令',
+      preferredStyles: ['brief', 'tactical'],
+      dislikedStyles: ['soothing', 'polite'],
+      efficiencyMultiplier: 1.15,
+      fatigueMultiplier: 1.2,
+    },
+    cautious: {
+      name: '谨慎型',
+      description: '需要详细说明才放心执行，偏好战术指令',
+      preferredStyles: ['tactical', 'soothing'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 0.95,
+      fatigueMultiplier: 1.1,
+    },
+    creative: {
+      name: '创造型',
+      description: '灵活变通，对多种风格适应性良好',
+      preferredStyles: ['polite', 'soothing'],
+      dislikedStyles: [],
+      efficiencyMultiplier: 1.05,
+      fatigueMultiplier: 0.95,
+    },
+  },
+  memoryTendencies: {
+    efficiency: {
+      name: '效率优先',
+      description: '记忆中偏向高效的执行方式',
+      preferredStyles: ['brief', 'tactical'],
+      dislikedStyles: ['polite'],
+      efficiencyMultiplier: 1.1,
+      fatigueMultiplier: 1.0,
+    },
+    safety: {
+      name: '安全优先',
+      description: '记忆中偏向安全可靠的执行方式',
+      preferredStyles: ['tactical', 'soothing'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 0.95,
+      fatigueMultiplier: 0.95,
+    },
+    precision: {
+      name: '精确优先',
+      description: '记忆中偏向精确无误的执行方式',
+      preferredStyles: ['tactical', 'polite'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 1.05,
+      fatigueMultiplier: 1.05,
+    },
+    speed: {
+      name: '速度优先',
+      description: '记忆中偏向快速完成的执行方式',
+      preferredStyles: ['brief'],
+      dislikedStyles: ['soothing', 'polite'],
+      efficiencyMultiplier: 1.15,
+      fatigueMultiplier: 1.15,
+    },
+    endurance: {
+      name: '耐力优先',
+      description: '记忆中偏向持久稳定的执行方式',
+      preferredStyles: ['soothing', 'polite'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 0.9,
+      fatigueMultiplier: 0.8,
+    },
+  },
+  missionStyleCompat: {
+    transport: {
+      preferredStyles: ['brief', 'tactical'],
+      dislikedStyles: ['soothing'],
+      efficiencyMultiplier: 1.05,
+      fatigueMultiplier: 1.0,
+    },
+    cleaning: {
+      preferredStyles: ['polite', 'soothing'],
+      dislikedStyles: ['tactical'],
+      efficiencyMultiplier: 1.0,
+      fatigueMultiplier: 0.95,
+    },
+    rescue: {
+      preferredStyles: ['tactical', 'soothing'],
+      dislikedStyles: ['brief'],
+      efficiencyMultiplier: 1.1,
+      fatigueMultiplier: 1.05,
+    },
+    combat: {
+      preferredStyles: ['brief', 'tactical'],
+      dislikedStyles: ['soothing', 'polite'],
+      efficiencyMultiplier: 1.15,
+      fatigueMultiplier: 1.1,
+    },
+  },
+  commandSystem: {
+    baseEfficiencyRange: { min: 80, max: 120 },
+    baseFatigueRange: { min: 5, max: 15 },
+    maxFatigue: 100,
+    fatigueRecoveryPerRest: 20,
+    personalityWeight: 0.35,
+    memoryWeight: 0.3,
+    missionWeight: 0.35,
+    styleMatchBonus: 15,
+    styleMismatchPenalty: 20,
   },
 };
 
@@ -280,3 +428,112 @@ export const BLIND_BOX_PRICES: Record<string, number> = {
 
 export const INITIAL_CREDITS = 500;
 export const INITIAL_MATERIALS = 100;
+
+const now = Date.now();
+
+export const DEFAULT_COMMAND_TEMPLATES: CommandTemplate[] = [
+  {
+    id: generateId(),
+    name: '快速执行',
+    style: 'brief',
+    text: '立即执行，最高优先级',
+    tone: 'sharp',
+    description: '简洁有力的直接指令，适合紧急任务',
+    tags: ['紧急', '快速', '直接'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '标准指令',
+    style: 'brief',
+    text: '按计划执行任务',
+    tone: 'neutral',
+    description: '标准简短指令，适用于常规操作',
+    tags: ['常规', '标准'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '请求协助',
+    style: 'polite',
+    text: '请协助完成以下任务，感谢配合',
+    tone: 'warm',
+    description: '礼貌请求式指令，营造合作氛围',
+    tags: ['礼貌', '合作'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '友好鼓励',
+    style: 'polite',
+    text: '麻烦你处理一下，你做得很棒！',
+    tone: 'warm',
+    description: '鼓励式礼貌指令，提升积极性',
+    tags: ['鼓励', '友好'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '战术部署A',
+    style: 'tactical',
+    text: '阶段一：侦察；阶段二：分析；阶段三：执行；阶段四：确认',
+    tone: 'authoritative',
+    description: '四阶段战术指令，适合复杂任务',
+    tags: ['战术', '复杂', '分阶段'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '精密操作',
+    style: 'tactical',
+    text: '步骤1：定位目标；步骤2：校准参数；步骤3：缓慢实施；步骤4：验证结果',
+    tone: 'sharp',
+    description: '精确分步指令，适合精密操作场景',
+    tags: ['精密', '分步', '精确'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '压力缓解',
+    style: 'soothing',
+    text: '慢慢来，注意安全，我们有充足的时间',
+    tone: 'calm',
+    description: '安抚式指令，减轻执行压力',
+    tags: ['安抚', '减压', '安全'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+  {
+    id: generateId(),
+    name: '温和引导',
+    style: 'soothing',
+    text: '放轻松，一步一步来，相信你的判断',
+    tone: 'calm',
+    description: '温和引导式指令，增强自信心',
+    tags: ['引导', '信心', '温和'],
+    usageCount: 0,
+    createdAt: now - 86400000,
+  },
+];
+
+export const PERSONALITY_OPTIONS: { value: PersonalityType; label: string; icon: string }[] = [
+  { value: 'disciplined', label: '纪律型', icon: 'ShieldCheck' },
+  { value: 'friendly', label: '友善型', icon: 'Smile' },
+  { value: 'aggressive', label: '激进型', icon: 'Flame' },
+  { value: 'cautious', label: '谨慎型', icon: 'AlertTriangle' },
+  { value: 'creative', label: '创造型', icon: 'Lightbulb' },
+];
+
+export const MEMORY_OPTIONS: { value: MemoryTendency; label: string; icon: string }[] = [
+  { value: 'efficiency', label: '效率优先', icon: 'Gauge' },
+  { value: 'safety', label: '安全优先', icon: 'Shield' },
+  { value: 'precision', label: '精确优先', icon: 'Crosshair' },
+  { value: 'speed', label: '速度优先', icon: 'Zap' },
+  { value: 'endurance', label: '耐力优先', icon: 'Battery' },
+];

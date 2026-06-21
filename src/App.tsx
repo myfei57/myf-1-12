@@ -4,6 +4,7 @@ import { BlindBoxPage } from './pages/BlindBoxPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { AssemblyPage } from './pages/AssemblyPage';
 import { MissionsPage } from './pages/MissionsPage';
+import { CommandPage } from './pages/CommandPage';
 import { RepairPage } from './pages/RepairPage';
 import { ComparePage } from './pages/ComparePage';
 import { ConfigPage } from './pages/ConfigPage';
@@ -19,6 +20,7 @@ export default function App() {
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/assembly" element={<AssemblyPage />} />
             <Route path="/missions" element={<MissionsPage />} />
+            <Route path="/commands" element={<CommandPage />} />
             <Route path="/repair" element={<RepairPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/config" element={<ConfigPage />} />

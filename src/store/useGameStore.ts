@@ -10,6 +10,13 @@ import type {
   RepairRecord,
   AssemblyPlan,
   GameConfig,
+  CommandTemplate,
+  VoiceProfile,
+  CommandFeedback,
+  CommandUsageRecord,
+  CommandStyle,
+  PersonalityType,
+  MemoryTendency,
 } from '../types';
 import {
   DEFAULT_CONFIG,
@@ -17,13 +24,18 @@ import {
   INITIAL_CREDITS,
   INITIAL_MATERIALS,
   BLIND_BOX_PRICES,
+  DEFAULT_COMMAND_TEMPLATES,
 } from '../data/defaultConfig';
 import {
   generateId,
   generateRandomPart,
   calculateRobotStats as calcStats,
   calculateAdaptability as calcAdapt,
+  calculateCommandAdaptability as calcCommandAdapt,
+  calculateFatigueGain as calcFatigueGain,
   clamp,
+  getRandomPersonality,
+  getRandomMemoryTendency,
 } from '../utils/helpers';
 
 const EMPTY_SELECTED_PARTS: Record<PartType, Part | null> = {
@@ -47,6 +59,10 @@ export const useGameStore = create<Store>()(
       assemblyPlans: [],
       config: DEFAULT_CONFIG,
       selectedParts: { ...EMPTY_SELECTED_PARTS },
+      commandTemplates: DEFAULT_COMMAND_TEMPLATES.map(t => ({ ...t, id: generateId() })),
+      voiceProfiles: [],
+      commandFeedbacks: [],
+      commandUsageRecords: [],
 
       addPart: (part) => set((state) => ({ parts: [...state.parts, part] })),
 
@@ -197,7 +213,7 @@ export const useGameStore = create<Store>()(
         return { success, cost, restored };
       },
 
-      executeMission: (robotId, missionId) => {
+      executeMission: (robotId, missionId, commandStyle, commandTemplateId) => {
         const state = get();
         const robot = state.robots.find((r) => r.id === robotId);
         const mission = MISSIONS.find((m) => m.id === missionId);
@@ -206,8 +222,50 @@ export const useGameStore = create<Store>()(
           throw new Error('Robot or mission not found');
         }
 
-        const adaptability = state.calculateAdaptability(robot, mission);
-        const successChance = clamp(adaptability / 100, 0.1, 0.95);
+        let commandEffectiveness = 100;
+        let fatigueGain = 0;
+        let adjustedAdaptability = state.calculateAdaptability(robot, mission);
+
+        if (commandStyle) {
+          const commandAdapt = state.calculateCommandAdaptability(robot, mission, commandStyle);
+          commandEffectiveness = commandAdapt.overall;
+
+          const efficiencyRatio = (100 + commandAdapt.efficiencyBoost) / 100;
+          adjustedAdaptability = clamp(
+            Math.round(adjustedAdaptability * efficiencyRatio),
+            5,
+            100
+          );
+
+          fatigueGain = state.calculateFatigueGain(robot, mission, commandEffectiveness);
+          const newFatigue = clamp(
+            robot.fatigue + fatigueGain,
+            0,
+            state.config.commandSystem.maxFatigue
+          );
+          state.updateRobot(robotId, { fatigue: newFatigue });
+
+          if (commandTemplateId) {
+            state.incrementCommandUsage(commandTemplateId);
+            const template = state.commandTemplates.find(t => t.id === commandTemplateId);
+            if (template) {
+              state.addCommandUsageRecord({
+                commandTemplateId,
+                commandName: template.name,
+                style: commandStyle,
+                robotId: robot.id,
+                robotName: robot.name,
+                missionType: mission.type,
+                effectiveness: commandEffectiveness,
+              });
+            }
+          }
+        }
+
+        const fatiguePenalty = (robot.fatigue / state.config.commandSystem.maxFatigue) * 15;
+        adjustedAdaptability = clamp(adjustedAdaptability - fatiguePenalty, 5, 100);
+
+        const successChance = clamp(adjustedAdaptability / 100, 0.1, 0.95);
         const success = Math.random() < successChance;
 
         let durabilityLoss = Math.floor(mission.difficulty * 5 * Math.random() + 5);
@@ -220,9 +278,10 @@ export const useGameStore = create<Store>()(
 
         let rewards = { credits: 0, materials: 0 };
         if (success) {
+          const rewardMultiplier = adjustedAdaptability / 100;
           rewards = {
-            credits: mission.rewards.credits,
-            materials: mission.rewards.materials,
+            credits: Math.round(mission.rewards.credits * rewardMultiplier),
+            materials: Math.round(mission.rewards.materials * rewardMultiplier),
           };
           state.addCredits(rewards.credits);
           state.addMaterials(rewards.materials);
@@ -233,6 +292,29 @@ export const useGameStore = create<Store>()(
           }
         }
 
+        if (commandStyle) {
+          state.addCommandFeedback({
+            commandTemplateId: commandTemplateId || generateId(),
+            commandName: commandTemplateId
+              ? state.commandTemplates.find(t => t.id === commandTemplateId)?.name || '自定义指令'
+              : state.config.commandStyles[commandStyle].name,
+            style: commandStyle,
+            robotId: robot.id,
+            robotName: robot.name,
+            missionType: mission.type,
+            missionId: mission.id,
+            missionName: mission.name,
+            personality: robot.personality,
+            memoryTendency: robot.memoryTendency,
+            effectiveness: commandEffectiveness,
+            efficiencyBoost: commandStyle
+              ? state.calculateCommandAdaptability(robot, mission, commandStyle).efficiencyBoost
+              : 0,
+            fatigueGain,
+            success,
+          });
+        }
+
         const record: MissionRecord = {
           id: generateId(),
           robotId: robot.id,
@@ -240,10 +322,13 @@ export const useGameStore = create<Store>()(
           missionId: mission.id,
           missionName: mission.name,
           success,
-          adaptability,
+          adaptability: adjustedAdaptability,
           rewards,
           durabilityLoss,
           completedAt: Date.now(),
+          commandStyle,
+          commandEffectiveness: commandStyle ? commandEffectiveness : undefined,
+          fatigueGain: commandStyle ? fatigueGain : undefined,
         };
         state.addMissionRecord(record);
 
@@ -296,7 +381,116 @@ export const useGameStore = create<Store>()(
           repairRecords: [],
           assemblyPlans: [],
           selectedParts: { ...EMPTY_SELECTED_PARTS },
+          commandTemplates: DEFAULT_COMMAND_TEMPLATES.map(t => ({ ...t, id: generateId() })),
+          voiceProfiles: [],
+          commandFeedbacks: [],
+          commandUsageRecords: [],
         }),
+
+      addCommandTemplate: (template) => {
+        const newTemplate: CommandTemplate = {
+          ...template,
+          id: generateId(),
+          usageCount: 0,
+          createdAt: Date.now(),
+        };
+        set((state) => ({ commandTemplates: [...state.commandTemplates, newTemplate] }));
+        return newTemplate;
+      },
+
+      removeCommandTemplate: (templateId) =>
+        set((state) => ({
+          commandTemplates: state.commandTemplates.filter((t) => t.id !== templateId),
+        })),
+
+      updateCommandTemplate: (templateId, updates) =>
+        set((state) => ({
+          commandTemplates: state.commandTemplates.map((t) =>
+            t.id === templateId ? { ...t, ...updates } : t
+          ),
+        })),
+
+      incrementCommandUsage: (templateId) =>
+        set((state) => ({
+          commandTemplates: state.commandTemplates.map((t) =>
+            t.id === templateId ? { ...t, usageCount: t.usageCount + 1 } : t
+          ),
+        })),
+
+      addVoiceProfile: (profile) => {
+        const newProfile: VoiceProfile = {
+          ...profile,
+          id: generateId(),
+        };
+        set((state) => ({ voiceProfiles: [...state.voiceProfiles, newProfile] }));
+        return newProfile;
+      },
+
+      removeVoiceProfile: (profileId) =>
+        set((state) => ({
+          voiceProfiles: state.voiceProfiles.filter((p) => p.id !== profileId),
+        })),
+
+      updateVoiceProfile: (profileId, updates) =>
+        set((state) => ({
+          voiceProfiles: state.voiceProfiles.map((p) =>
+            p.id === profileId ? { ...p, ...updates } : p
+          ),
+        })),
+
+      addCommandFeedback: (feedback) => {
+        const newFeedback: CommandFeedback = {
+          ...feedback,
+          id: generateId(),
+          createdAt: Date.now(),
+        };
+        set((state) => ({ commandFeedbacks: [...state.commandFeedbacks, newFeedback] }));
+        return newFeedback;
+      },
+
+      addCommandUsageRecord: (record) => {
+        const newRecord: CommandUsageRecord = {
+          ...record,
+          id: generateId(),
+          usedAt: Date.now(),
+        };
+        set((state) => ({
+          commandUsageRecords: [...state.commandUsageRecords, newRecord],
+        }));
+        return newRecord;
+      },
+
+      calculateCommandAdaptability: (robot, mission, commandStyle) => {
+        const state = get();
+        return calcCommandAdapt(robot, mission, commandStyle, state.config);
+      },
+
+      calculateFatigueGain: (robot, mission, commandEffectiveness) => {
+        const state = get();
+        return calcFatigueGain(robot, mission, commandEffectiveness, state.config);
+      },
+
+      recoverRobotFatigue: (robotId, amount) => {
+        const state = get();
+        const robot = state.robots.find((r) => r.id === robotId);
+        if (!robot) return;
+
+        const recoveryAmount = amount ?? state.config.commandSystem.fatigueRecoveryPerRest;
+        const newFatigue = clamp(
+          robot.fatigue - recoveryAmount,
+          0,
+          state.config.commandSystem.maxFatigue
+        );
+        state.updateRobot(robotId, { fatigue: newFatigue });
+      },
+
+      setRobotPersonality: (robotId, personality) => {
+        get().updateRobot(robotId, { personality });
+      },
+
+      setRobotMemoryTendency: (robotId, memory) => {
+        get().updateRobot(robotId, { memoryTendency: memory });
+      },
     }),
     {
       name: 'robot-workshop-storage',
@@ -309,6 +503,10 @@ export const useGameStore = create<Store>()(
         repairRecords: state.repairRecords,
         assemblyPlans: state.assemblyPlans,
         config: state.config,
+        commandTemplates: state.commandTemplates,
+        voiceProfiles: state.voiceProfiles,
+        commandFeedbacks: state.commandFeedbacks,
+        commandUsageRecords: state.commandUsageRecords,
       }),
     }
   )

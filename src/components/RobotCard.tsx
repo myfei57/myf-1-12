@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
-import { Bot, Heart, Scale, Gauge, Layers, AlertTriangle, Sparkles } from 'lucide-react';
+import { Bot, Heart, Scale, Gauge, Layers, AlertTriangle, Sparkles, Battery, ShieldCheck, Smile, Flame, Lightbulb, Crosshair } from 'lucide-react';
 import type { Robot } from '../types';
 import { useGameStore } from '../store/useGameStore';
 import { StatBar } from './StatBar';
-import { PART_TYPE_NAMES } from '../data/defaultConfig';
+import { PART_TYPE_NAMES, PERSONALITY_OPTIONS, MEMORY_OPTIONS } from '../data/defaultConfig';
 
 interface RobotCardProps {
   robot: Robot;
@@ -18,6 +18,26 @@ export function RobotCard({ robot, onClick, selected = false, showDetails = fals
   const durabilityPercent = (robot.durability / robot.maxDurability) * 100;
   const durabilityColor =
     durabilityPercent > 60 ? 'green' : durabilityPercent > 30 ? 'orange' : 'red';
+
+  const maxFatigue = config.commandSystem.maxFatigue;
+  const fatiguePercent = (robot.fatigue / maxFatigue) * 100;
+  const fatigueColor =
+    fatiguePercent < 30 ? 'green' : fatiguePercent < 70 ? 'orange' : 'red';
+
+  const personalityInfo = PERSONALITY_OPTIONS.find(p => p.value === robot.personality);
+  const memoryInfo = MEMORY_OPTIONS.find(m => m.value === robot.memoryTendency);
+
+  const PersonalityIcon = personalityInfo?.icon === 'ShieldCheck' ? ShieldCheck :
+    personalityInfo?.icon === 'Smile' ? Smile :
+    personalityInfo?.icon === 'Flame' ? Flame :
+    personalityInfo?.icon === 'AlertTriangle' ? AlertTriangle :
+    Lightbulb;
+
+  const MemoryIcon = memoryInfo?.icon === 'Gauge' ? Gauge :
+    memoryInfo?.icon === 'Shield' ? ShieldCheck :
+    memoryInfo?.icon === 'Crosshair' ? Crosshair :
+    memoryInfo?.icon === 'Zap' ? Sparkles :
+    Battery;
 
   const installedPartsCount = Object.values(robot.parts).filter(Boolean).length;
 
@@ -53,6 +73,23 @@ export function RobotCard({ robot, onClick, selected = false, showDetails = fals
           <p className="text-xs text-white/50 mb-2">
             {installedPartsCount}/6 零件 | 返修 {robot.repairCount} 次
           </p>
+
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            <span
+              className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-neon-orange/15 text-neon-orange"
+              title={config.personalities[robot.personality].description}
+            >
+              <PersonalityIcon className="w-3 h-3" />
+              {personalityInfo?.label}
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-neon-cyan/15 text-neon-cyan"
+              title={config.memoryTendencies[robot.memoryTendency].description}
+            >
+              <MemoryIcon className="w-3 h-3" />
+              {memoryInfo?.label}
+            </span>
+          </div>
 
           {robot.activeSetBonuses.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-2">
@@ -96,6 +133,15 @@ export function RobotCard({ robot, onClick, selected = false, showDetails = fals
             color={durabilityColor}
             size="sm"
           />
+          <div className="mt-2">
+            <StatBar
+              label="疲劳度"
+              value={maxFatigue - robot.fatigue}
+              max={maxFatigue}
+              color={fatigueColor}
+              size="sm"
+            />
+          </div>
         </div>
       </div>
 

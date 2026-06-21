@@ -6,6 +6,8 @@ import type {
   Robot,
   Mission,
   GameConfig,
+  CommandStyle,
+  AdaptabilityResult,
 } from '../types';
 import { PART_TEMPLATES } from '../data/defaultConfig';
 
@@ -250,4 +252,174 @@ export function getRarityBorderClass(rarity: Rarity): string {
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+export function calculateStyleMatchScore(
+  style: CommandStyle,
+  preferred: CommandStyle[],
+  disliked: CommandStyle[],
+  matchBonus: number,
+  mismatchPenalty: number
+): number {
+  if (preferred.includes(style)) {
+    return matchBonus;
+  }
+  if (disliked.includes(style)) {
+    return -mismatchPenalty;
+  }
+  return 0;
+}
+
+export function calculateCommandAdaptability(
+  robot: Robot,
+  mission: Mission,
+  commandStyle: CommandStyle,
+  config: GameConfig
+): AdaptabilityResult {
+  const { commandSystem, personalities, memoryTendencies, missionStyleCompat } = config;
+  const { styleMatchBonus, styleMismatchPenalty, personalityWeight, memoryWeight, missionWeight } = commandSystem;
+
+  const personalityConfig = personalities[robot.personality];
+  const memoryConfig = memoryTendencies[robot.memoryTendency];
+  const missionCompat = missionStyleCompat[mission.type];
+
+  const personalityMatchScore = calculateStyleMatchScore(
+    commandStyle,
+    personalityConfig.preferredStyles,
+    personalityConfig.dislikedStyles,
+    styleMatchBonus,
+    styleMismatchPenalty
+  );
+  const personalityMatch = clamp(50 + personalityMatchScore, 0, 100);
+
+  const memoryMatchScore = calculateStyleMatchScore(
+    commandStyle,
+    memoryConfig.preferredStyles,
+    memoryConfig.dislikedStyles,
+    styleMatchBonus,
+    styleMismatchPenalty
+  );
+  const memoryMatch = clamp(50 + memoryMatchScore, 0, 100);
+
+  const missionMatchScore = calculateStyleMatchScore(
+    commandStyle,
+    missionCompat.preferredStyles,
+    missionCompat.dislikedStyles,
+    styleMatchBonus,
+    styleMismatchPenalty
+  );
+  const missionMatch = clamp(50 + missionMatchScore, 0, 100);
+
+  const weightedScore =
+    personalityMatch * personalityWeight +
+    memoryMatch * memoryWeight +
+    missionMatch * missionWeight;
+
+  const { baseEfficiencyRange } = commandSystem;
+  const personalityEffMul = personalityConfig.efficiencyMultiplier;
+  const memoryEffMul = memoryConfig.efficiencyMultiplier;
+  const missionEffMul = missionCompat.efficiencyMultiplier;
+
+  const baseEfficiency =
+    (baseEfficiencyRange.min + baseEfficiencyRange.max) / 2;
+  const efficiencyBoost = Math.round(
+    baseEfficiency * (personalityEffMul * personalityWeight +
+      memoryEffMul * memoryWeight +
+      missionEffMul * missionWeight -
+      1) +
+    (weightedScore - 50) * 0.3
+  );
+
+  const personalityFatMul = personalityConfig.fatigueMultiplier;
+  const memoryFatMul = memoryConfig.fatigueMultiplier;
+  const missionFatMul = missionCompat.fatigueMultiplier;
+
+  const fatigueReduction = Math.round(
+    100 * (1 - (personalityFatMul * personalityWeight +
+      memoryFatMul * memoryWeight +
+      missionFatMul * missionWeight)) +
+    (weightedScore - 50) * 0.2
+  );
+
+  return {
+    overall: Math.round(weightedScore),
+    personalityMatch,
+    memoryMatch,
+    missionMatch,
+    efficiencyBoost: clamp(efficiencyBoost, -30, 50),
+    fatigueReduction: clamp(fatigueReduction, -30, 50),
+  };
+}
+
+export function calculateFatigueGain(
+  robot: Robot,
+  mission: Mission,
+  commandEffectiveness: number,
+  config: GameConfig
+): number {
+  const { commandSystem, missionStyleCompat } = config;
+  const { baseFatigueRange, maxFatigue } = commandSystem;
+
+  const difficultyMultiplier = mission.difficulty * 0.3 + 0.7;
+  const baseFatigue =
+    (baseFatigueRange.min + baseFatigueRange.max) / 2 * difficultyMultiplier;
+
+  const fatigueFromEfficiency = (100 - commandEffectiveness) * 0.15;
+
+  const missionFatMul = missionStyleCompat[mission.type].fatigueMultiplier;
+  const personalityFatMul = config.personalities[robot.personality].fatigueMultiplier;
+  const memoryFatMul = config.memoryTendencies[robot.memoryTendency].fatigueMultiplier;
+
+  const totalFatigue =
+    baseFatigue * missionFatMul * personalityFatMul * memoryFatMul +
+    fatigueFromEfficiency;
+
+  const currentFatigueRatio = robot.fatigue / maxFatigue;
+  const fatigueAcceleration = 1 + currentFatigueRatio * 0.5;
+
+  return Math.round(clamp(totalFatigue * fatigueAcceleration, 1, maxFatigue));
+}
+
+export function getCommandStyleColorClass(style: CommandStyle): string {
+  const classes: Record<CommandStyle, string> = {
+    brief: 'text-neon-blue',
+    polite: 'text-neon-green',
+    tactical: 'text-neon-red',
+    soothing: 'text-neon-purple',
+  };
+  return classes[style];
+}
+
+export function getCommandStyleBgClass(style: CommandStyle): string {
+  const classes: Record<CommandStyle, string> = {
+    brief: 'bg-neon-blue/20',
+    polite: 'bg-neon-green/20',
+    tactical: 'bg-neon-red/20',
+    soothing: 'bg-neon-purple/20',
+  };
+  return classes[style];
+}
+
+export function getCommandStyleBorderClass(style: CommandStyle): string {
+  const classes: Record<CommandStyle, string> = {
+    brief: 'border-neon-blue/50',
+    polite: 'border-neon-green/50',
+    tactical: 'border-neon-red/50',
+    soothing: 'border-neon-purple/50',
+  };
+  return classes[style];
+}
+
+export function getRandomPersonality(): import('../types').PersonalityType {
+  const types: import('../types').PersonalityType[] = [
+    'disciplined', 'friendly', 'aggressive', 'cautious', 'creative'
+  ];
+  return types[Math.floor(Math.random() * types.length)];
+}
+
+export function getRandomMemoryTendency(): import('../types').MemoryTendency {
+  const types: import('../types').MemoryTendency[] = [
+    'efficiency', 'safety', 'precision', 'speed', 'endurance'
+  ];
+  return types[Math.floor(Math.random() * types.length)];
 }

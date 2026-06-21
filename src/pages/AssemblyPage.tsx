@@ -25,6 +25,12 @@ import {
   Bot,
   Sparkles,
   X,
+  ShieldCheck,
+  Smile,
+  Flame,
+  Lightbulb,
+  Battery,
+  Crosshair,
 } from 'lucide-react';
 import { PageContainer } from '../components/PageContainer';
 import { PartSlot } from '../components/PartSlot';
@@ -33,9 +39,9 @@ import { PartCard } from '../components/PartCard';
 import { StatBar } from '../components/StatBar';
 import { Modal } from '../components/Modal';
 import { useGameStore } from '../store/useGameStore';
-import { PART_TYPE_NAMES } from '../data/defaultConfig';
-import { generateId } from '../utils/helpers';
-import type { Part, PartType, Robot } from '../types';
+import { PART_TYPE_NAMES, PERSONALITY_OPTIONS, MEMORY_OPTIONS } from '../data/defaultConfig';
+import { generateId, getRandomPersonality, getRandomMemoryTendency } from '../utils/helpers';
+import type { Part, PartType, Robot, PersonalityType, MemoryTendency } from '../types';
 
 const SLOT_ORDER: PartType[] = ['head', 'body', 'arm', 'leg', 'core', 'tool'];
 
@@ -46,6 +52,8 @@ export function AssemblyPage() {
   const [planName, setPlanName] = useState('');
   const [showAssembleConfirm, setShowAssembleConfirm] = useState(false);
   const [robotName, setRobotName] = useState('');
+  const [selectedPersonality, setSelectedPersonality] = useState<PersonalityType>(getRandomPersonality());
+  const [selectedMemory, setSelectedMemory] = useState<MemoryTendency>(getRandomMemoryTendency());
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -153,11 +161,16 @@ export function AssemblyPage() {
       durability: stats.maxDurability,
       repairCount: 0,
       createdAt: Date.now(),
+      fatigue: 0,
+      personality: selectedPersonality,
+      memoryTendency: selectedMemory,
     };
 
     addRobot(newRobot);
     clearSelectedParts();
     setRobotName('');
+    setSelectedPersonality(getRandomPersonality());
+    setSelectedMemory(getRandomMemoryTendency());
     setShowAssembleConfirm(false);
   };
 
@@ -446,7 +459,7 @@ export function AssemblyPage() {
         isOpen={showAssembleConfirm}
         onClose={() => setShowAssembleConfirm(false)}
         title="确认组装"
-        size="md"
+        size="lg"
       >
         <div className="space-y-4">
           <p className="text-white/70">
@@ -481,7 +494,84 @@ export function AssemblyPage() {
               <p className="font-mono font-bold text-neon-green">{stats.maxDurability}</p>
             </div>
           </div>
-          <div className="flex justify-end gap-3">
+
+          <div className="pt-2 border-t border-border-subtle">
+            <label className="block text-sm text-white/70 mb-2 flex items-center gap-1">
+              <Sparkles className="w-4 h-4 text-neon-orange" />
+              性格类型
+            </label>
+            <div className="grid grid-cols-5 gap-2">
+              {PERSONALITY_OPTIONS.map((opt) => {
+                const Icon = opt.icon === 'ShieldCheck' ? ShieldCheck :
+                  opt.icon === 'Smile' ? Smile :
+                  opt.icon === 'Flame' ? Flame :
+                  opt.icon === 'AlertTriangle' ? AlertTriangle :
+                  Lightbulb;
+                const isSelected = selectedPersonality === opt.value;
+                const cfg = config.personalities[opt.value];
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => setSelectedPersonality(opt.value)}
+                    className={`p-2 rounded-lg border transition-all text-center ${
+                      isSelected
+                        ? 'border-neon-orange bg-neon-orange/10'
+                        : 'border-border-subtle bg-background-tertiary hover:border-white/30'
+                    }`}
+                    title={cfg.description}
+                  >
+                    <Icon className={`w-5 h-5 mx-auto mb-1 ${isSelected ? 'text-neon-orange' : 'text-white/50'}`} />
+                    <p className={`text-[10px] ${isSelected ? 'text-neon-orange font-bold' : 'text-white/60'}`}>
+                      {opt.label}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-white/40 mt-1">
+              {config.personalities[selectedPersonality].description}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm text-white/70 mb-2 flex items-center gap-1">
+              <Zap className="w-4 h-4 text-neon-cyan" />
+              记忆倾向
+            </label>
+            <div className="grid grid-cols-5 gap-2">
+              {MEMORY_OPTIONS.map((opt) => {
+                const Icon = opt.icon === 'Gauge' ? Gauge :
+                  opt.icon === 'Shield' ? ShieldCheck :
+                  opt.icon === 'Crosshair' ? Crosshair :
+                  opt.icon === 'Zap' ? Zap :
+                  Battery;
+                const isSelected = selectedMemory === opt.value;
+                const cfg = config.memoryTendencies[opt.value];
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => setSelectedMemory(opt.value)}
+                    className={`p-2 rounded-lg border transition-all text-center ${
+                      isSelected
+                        ? 'border-neon-cyan bg-neon-cyan/10'
+                        : 'border-border-subtle bg-background-tertiary hover:border-white/30'
+                    }`}
+                    title={cfg.description}
+                  >
+                    <Icon className={`w-5 h-5 mx-auto mb-1 ${isSelected ? 'text-neon-cyan' : 'text-white/50'}`} />
+                    <p className={`text-[10px] ${isSelected ? 'text-neon-cyan font-bold' : 'text-white/60'}`}>
+                      {opt.label}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-white/40 mt-1">
+              {config.memoryTendencies[selectedMemory].description}
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
             <button onClick={() => setShowAssembleConfirm(false)} className="btn btn-ghost">
               取消
             </button>
